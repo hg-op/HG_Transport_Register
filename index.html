@@ -189,16 +189,27 @@ td.nowrap { white-space: nowrap; }
 
 <style>
 .print-only { display: none; }
+.rep { -webkit-print-color-adjust: exact; print-color-adjust: exact; color: #000; font-family: Arial, Helvetica, sans-serif; }
+.rep .hd { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+.rep .hd img { max-height: 48px; max-width: 160px; object-fit: contain; }
+.rep .hd .t { font-size: 20px; font-weight: 700; line-height: 1.2; }
+.rep .hd .s { font-size: 11px; color: #444; }
+.rep table { width: 100%; border-collapse: collapse; font-size: 10px; }
+.rep th { background: #0e5a7a; color: #fff; text-align: left; font-size: 10px; letter-spacing: 0; text-transform: none; padding: 5px 6px; border: 0; }
+.rep td { padding: 4px 6px; border: 0; background: #fff; color: #000; font-family: Arial, Helvetica, sans-serif; font-size: 10px; }
+.rep th.n, .rep td.n { text-align: right; font-family: Arial, Helvetica, sans-serif; }
+.rep tr { page-break-inside: avoid; }
+.rep .r-route td { background: #bed7e4; font-weight: 700; }
+.rep .r-pay td { background: #eef0ec; font-weight: 700; }
+.rep .r-tot td { background: #dee2dc; font-weight: 700; }
+.rep .r-grand td { background: #0e5a7a; color: #fff; font-weight: 700; }
 @page { size: A4 landscape; margin: 10mm; }
 @media print {
   body { background: #fff; color: #000; padding: 0; }
   .top, .status, #view-entry, #view-setup, #view-records .panel, #view-records .bar, #sharebox, .rowact, #app-foot, .toast, #gate { display: none !important; }
   .print-only { display: block; }
-  .tablewrap { border: 0; overflow: visible; background: #fff; }
-  table { font-size: 10px; }
-  th:last-child, td:last-child { display: none; }
-  .summary { border-color: #999; }
-  tbody tr:hover td { background: none; }
+  #view-records .summary, #view-records .tablewrap { display: none !important; }
+  #print-head { display: block; }
 }
 </style>
 <div class="app">
@@ -316,6 +327,13 @@ td.nowrap { white-space: nowrap; }
       <div class="field"><label for="co-name">Company name</label><input id="co-name" type="text" autocomplete="organization"></div>
       <div class="field" style="margin-top:12px"><label for="co-file">Logo (optional)</label><img id="co-logo" alt="Logo" hidden><input id="co-file" type="file" accept="image/*"></div>
       <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><button type="button" class="btn primary" id="co-save">Save company details</button><button type="button" class="btn" id="co-remove" hidden>Remove logo</button></div>
+    </div>
+    <div class="panel" id="bk-panel">
+      <h3 style="margin:0 0 2px">Backup and restore</h3>
+      <p class="sub" style="margin:0 0 12px">Download a copy of all your entries and Setup lists as a file, and keep it somewhere safe (phone, email or WhatsApp). If anything is ever lost, restore it from the same file.</p>
+      <div class="actions"><button type="button" class="btn primary" id="bk-save">Download backup</button></div>
+      <div class="field" style="margin-top:16px"><label for="bk-file">Restore from a backup file</label><input type="file" id="bk-file" accept=".json,application/json"><span class="hint">Restoring adds missing entries and updates matching ones. Nothing is deleted.</span></div>
+      <div class="editing" id="bk-confirm" style="margin-top:12px" hidden></div>
     </div>
     <div class="setup-grid" id="setup-grid"></div>
   </section>
@@ -1033,11 +1051,108 @@ td.nowrap { white-space: nowrap; }
     var rows = filteredEntries(sortedEntries(state.entries));
     if (!rows.length) return;
     var P = window.TR_PROFILE || {};
-    $('print-head').innerHTML = '<div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">' +
-      (P.logo ? '<img src="' + P.logo + '" alt="" style="max-height:48px;max-width:150px;object-fit:contain">' : '') +
-      '<div><div style="font-size:18px;font-weight:700">' + esc(window.TR_COMPANY || 'Transport Register') + '</div>' +
-      '<div style="font-size:11px">Records report &middot; Printed on ' + fmtDate(todayStr()) + ' &middot; ' + esc(filterNote()) + '</div></div></div>';
+    var groups = {}, html = '', tq = 0, tp = 0, tc = 0;
+    rows.forEach(function (e) { var k = e.from || '(no place)'; (groups[k] = groups[k] || []).push(e); });
+    function td(v, c) { return '<td' + (c ? ' class="' + c + '"' : '') + '>' + v + '</td>'; }
+    function bar(t, cls) { return '<tr class="' + cls + '"><td colspan="11">' + esc(t) + '</td></tr>'; }
+    Object.keys(groups).sort(byText).forEach(function (k) {
+      var g = groups[k].slice().sort(function (x, y) { return (x.date + ' ' + x.lrNo).localeCompare(y.date + ' ' + y.lrNo, 'en', { numeric: true }); });
+      var q = 0, h = 0, p = 0;
+      html += bar('ROUTE: ' + k.toUpperCase(), 'r-route');
+      ['Paid', 'To Pay'].forEach(function (pm) {
+        var part = g.filter(function (e) { return e.payment === pm; });
+        if (!part.length) return;
+        html += bar(pm + ' (' + part.length + ')', 'r-pay');
+        part.forEach(function (e) {
+          q += +e.qty || 0; h += +e.handling || 0; if (pm === 'To Pay') p += +e.amount || 0;
+          html += '<tr>' + td(fmtDate(e.date)) + td(esc(e.lrNo)) + td(esc(e.vehicle)) + td(esc(e.driver)) + td(esc(e.product)) + td(fmtNum(e.qty), 'n') +
+            td(esc(e.from)) + td(esc(e.payment)) + td(pm === 'To Pay' ? pdfMoney(e.amount) : '-', 'n') + td(pdfMoney(e.handling), 'n') + td(esc(e.remarks || '')) + '</tr>';
+        });
+      });
+      tq += q; tp += p; tc += h;
+      html += '<tr class="r-tot"><td colspan="5">TOTAL ' + esc(k.toUpperCase()) + ' (' + g.length + (g.length === 1 ? ' entry)' : ' entries)') + '</td>' + td(fmtNum(q), 'n') +
+        '<td colspan="2"></td>' + td(pdfMoney(p), 'n') + td(pdfMoney(h), 'n') + '<td></td></tr>';
+    });
+    html += '<tr class="r-grand"><td colspan="5">GRAND TOTAL - ALL ROUTES (' + rows.length + (rows.length === 1 ? ' entry)' : ' entries)') + '</td>' + td(fmtNum(tq), 'n') +
+      '<td colspan="2"></td>' + td(pdfMoney(tp), 'n') + td(pdfMoney(tc), 'n') + '<td></td></tr>';
+    $('print-head').innerHTML = '<div class="rep"><div class="hd">' + (P.logo ? '<img src="' + P.logo + '" alt="">' : '') +
+      '<div><div class="t">' + esc(window.TR_COMPANY || 'Transport Register') + '</div><div class="s">Route-wise report</div>' +
+      '<div class="s">Printed on ' + fmtDate(todayStr()) + ' &nbsp;|&nbsp; ' + esc(filterNote()) + '</div></div></div>' +
+      '<table><thead><tr><th>Date</th><th>LR no.</th><th>Vehicle</th><th>Driver</th><th>Product</th><th class="n">Qty</th><th>From</th><th>Payment</th><th class="n">To Pay amt.</th><th class="n">Handling</th><th>Remarks</th></tr></thead><tbody>' +
+      html + '</tbody></table></div>';
     window.print();
+  }
+
+  /* ---------- Backup and restore ---------- */
+  var pendingBackup = null;
+  function saveBlob(filename, blob) {
+    if (ns.downloads) return ns.downloads.save({ filename: filename, data: blob });
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename;
+    document.body.append(a); a.click(); a.remove();
+    return Promise.resolve();
+  }
+  function downloadBackup() {
+    var data = {
+      app: 'transport-register', version: 1, createdAt: new Date().toISOString(), company: window.TR_COMPANY || '',
+      lists: state.lists, entries: state.entries.map(stripId)
+    };
+    var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    saveBlob('transport-backup-' + todayStr() + '.json', blob)
+      .then(function () { toast('Backup saved. Keep the file safe.'); })
+      .catch(function (e) { if (!e || e.code !== 'declined') toast('Could not save the file.'); });
+  }
+  function readBackupFile(file) {
+    var box = $('bk-confirm');
+    if (!file) return;
+    var r = new FileReader();
+    r.onload = function () {
+      var d = null;
+      try { d = JSON.parse(r.result); } catch (x) { d = null; }
+      if (!d || d.app !== 'transport-register' || !Array.isArray(d.entries)) {
+        pendingBackup = null; box.hidden = false; box.textContent = 'This is not a valid Transport Register backup file.'; return;
+      }
+      pendingBackup = d;
+      var n = d.entries.filter(function (e) { return e && typeof e.id === 'string'; }).length;
+      box.hidden = false;
+      box.innerHTML = 'Backup' + (d.createdAt ? ' from ' + esc(fmtDate(String(d.createdAt).slice(0, 10))) : '') + ' has <b>' + n + '</b> ' + (n === 1 ? 'entry' : 'entries') + '. Restore it now?' +
+        '<div class="actions" style="margin-top:8px"><button type="button" class="btn primary small" data-bk="yes">Restore</button><button type="button" class="btn small" data-bk="no">Cancel</button></div>';
+    };
+    r.onerror = function () { toast('Could not read that file.'); };
+    r.readAsText(file);
+  }
+  function restoreBackup() {
+    var d = pendingBackup; if (!d) return;
+    var byId = {}; state.entries.forEach(function (e) { byId[e.id] = e; });
+    var recs = [];
+    d.entries.forEach(function (e) {
+      if (!e || typeof e.id !== 'string' || !e.id) return;
+      var rec = {
+        date: String(e.date || ''), lrNo: String(e.lrNo || ''), vehicle: String(e.vehicle || ''), driver: String(e.driver || ''),
+        product: String(e.product || ''), qty: Number(e.qty) || 0, from: String(e.from || ''), payment: e.payment === 'Paid' ? 'Paid' : 'To Pay',
+        amount: Number(e.amount) || 0, handling: Number(e.handling) || 0, remarks: String(e.remarks || ''),
+        createdAt: Number(e.createdAt) || Date.now(), updatedAt: Number(e.updatedAt) || Date.now()
+      };
+      if (!rec.date) return;
+      var full = stripId(rec); full.id = e.id; byId[e.id] = full; recs.push({ id: e.id, rec: rec });
+    });
+    state.entries = Object.keys(byId).map(function (k) { return byId[k]; });
+    var merged = {};
+    LISTS.forEach(function (l) {
+      var all = state.lists[l.key].slice();
+      var inc = d.lists && Array.isArray(d.lists[l.key]) ? d.lists[l.key] : [];
+      inc.forEach(function (v) {
+        if (typeof v === 'string' && v && !all.some(function (x) { return x.toLowerCase() === v.toLowerCase(); })) all.push(v);
+      });
+      merged[l.key] = all;
+    });
+    state.lists = normLists(merged);
+    pendingBackup = null; $('bk-confirm').hidden = true; $('bk-file').value = '';
+    renderLists();
+    var jobs = state.mode === 'db'
+      ? recs.map(function (x) { return persist.saveEntry(x.id, x.rec); })
+      : [persist.saveEntry()];
+    jobs.push(persist.saveLists());
+    Promise.all(jobs).then(function () { toast('Backup restored: ' + recs.length + (recs.length === 1 ? ' entry' : ' entries')); }).catch(saveFail);
   }
 
   /* ---------- Events ---------- */
@@ -1064,6 +1179,13 @@ td.nowrap { white-space: nowrap; }
     ['flt-from', 'flt-to'].forEach(function (id) { $(id).addEventListener('input', function () { $('flt-period').value = ''; }); });
     $('pdf-btn').addEventListener('click', exportPdf);
     $('print-btn').addEventListener('click', printRecords);
+    $('bk-save').addEventListener('click', downloadBackup);
+    $('bk-file').addEventListener('change', function () { readBackupFile(this.files && this.files[0]); });
+    $('bk-confirm').addEventListener('click', function (ev) {
+      var b = ev.target.closest('button[data-bk]'); if (!b) return;
+      if (b.getAttribute('data-bk') === 'yes') restoreBackup();
+      else { pendingBackup = null; $('bk-confirm').hidden = true; $('bk-file').value = ''; }
+    });
     $('share-close').addEventListener('click', function () { $('sharebox').hidden = true; });
     $('records-table').addEventListener('click', function (ev) {
       var b = ev.target.closest('button[data-act]'); if (!b) return;
