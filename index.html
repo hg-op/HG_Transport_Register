@@ -194,18 +194,19 @@ td.nowrap { white-space: nowrap; }
 .rep .hd img { max-height: 48px; max-width: 160px; object-fit: contain; }
 .rep .hd .t { font-size: 20px; font-weight: 700; line-height: 1.2; }
 .rep .hd .s { font-size: 11px; color: #444; }
-.rep table { width: 100%; border-collapse: collapse; font-size: 10px; }
-.rep th { background: #0e5a7a; color: #fff; text-align: left; font-size: 10px; letter-spacing: 0; text-transform: none; padding: 5px 6px; border: 0; }
-.rep td { padding: 4px 6px; border: 0; background: #fff; color: #000; font-family: Arial, Helvetica, sans-serif; font-size: 10px; }
+.rep table { width: 100%; border-collapse: collapse; font-size: 8.5px; }
+.rep th { background: #0e5a7a; color: #fff; text-align: left; font-size: 8.5px; letter-spacing: 0; text-transform: none; padding: 4px 3px; border: 0; }
+.rep td { padding: 3px; border: 0; background: #fff; color: #000; font-family: Arial, Helvetica, sans-serif; font-size: 8.5px; overflow-wrap: anywhere; }
 .rep th.n, .rep td.n { text-align: right; font-family: Arial, Helvetica, sans-serif; }
 .rep tr { page-break-inside: avoid; }
 .rep .r-route td { background: #bed7e4; font-weight: 700; }
 .rep .r-pay td { background: #eef0ec; font-weight: 700; }
 .rep .r-tot td { background: #dee2dc; font-weight: 700; }
 .rep .r-grand td { background: #0e5a7a; color: #fff; font-weight: 700; }
-@page { size: A4 landscape; margin: 10mm; }
+@page { size: A4 portrait; margin: 8mm; }
 @media print {
-  body { background: #fff; color: #000; padding: 0; }
+  html, body { background: #fff; color: #000; padding: 0 !important; margin: 0 !important; height: auto; min-height: 0; }
+  .app, #view-records { display: block !important; margin: 0; max-width: none; gap: 0; }
   .top, .status, #view-entry, #view-setup, #view-records .panel, #view-records .bar, #sharebox, .rowact, #app-foot, .toast, #gate { display: none !important; }
   .print-only { display: block; }
   #view-records .summary, #view-records .tablewrap { display: none !important; }
@@ -434,7 +435,7 @@ td.nowrap { white-space: nowrap; }
     };
     var left = Math.ceil((d.expiresAt.toDate() - Date.now()) / 864e5), bar = document.createElement('div');
     bar.id = 'app-foot'; bar.style.cssText = 'font:12px/1.7 system-ui,sans-serif;text-align:center;padding:18px 12px calc(18px + env(safe-area-inset-bottom,0px));color:#5a6560;border-top:1px solid #d8dbd3;margin-top:24px';
-    bar.innerHTML = '<b>Powered by HG</b> &middot; Call / WhatsApp ' + SUPPORT + ' &middot; Valid till ' + fd(d.expiresAt) + (left <= 30 ? ' <b style="color:#b3261e">(' + left + ' days left - renew soon)</b>' : '') + ' &middot; <a href="#" id="g-out">Sign out</a>';
+    bar.innerHTML = '<b>Powered by HG</b> &middot; Version 5 &middot; Call / WhatsApp ' + SUPPORT + ' &middot; Valid till ' + fd(d.expiresAt) + (left <= 30 ? ' <b style="color:#b3261e">(' + left + ' days left - renew soon)</b>' : '') + ' &middot; <a href="#" id="g-out">Sign out</a>';
     document.body.append(bar); $('g-out').onclick = function (e) { e.preventDefault(); auth.signOut().then(function () { location.reload(); }); };
     resolveApp({
       db: { doc: function (p) { return fs.doc('companies/' + cid + '/' + p); }, collection: function (p) { return fs.collection('companies/' + cid + '/' + p); } },
