@@ -187,6 +187,20 @@ td.nowrap { white-space: nowrap; }
 @media (prefers-reduced-motion: no-preference) { .toast { animation: rise .18s ease-out; } @keyframes rise { from { opacity: 0; translate: 0 6px; } } }
 </style>
 
+<style>
+.print-only { display: none; }
+@page { size: A4 landscape; margin: 10mm; }
+@media print {
+  body { background: #fff; color: #000; padding: 0; }
+  .top, .status, #view-entry, #view-setup, #view-records .panel, #view-records .bar, #sharebox, .rowact, #app-foot, .toast, #gate { display: none !important; }
+  .print-only { display: block; }
+  .tablewrap { border: 0; overflow: visible; background: #fff; }
+  table { font-size: 10px; }
+  th:last-child, td:last-child { display: none; }
+  .summary { border-color: #999; }
+  tbody tr:hover td { background: none; }
+}
+</style>
 <div class="app">
   <header class="top">
     <div class="brand">
@@ -260,6 +274,7 @@ td.nowrap { white-space: nowrap; }
 
   <!-- RECORDS -->
   <section id="view-records" class="stack" hidden>
+    <div class="print-only" id="print-head"></div>
     <div class="summary" id="summary"></div>
     <div class="panel">
       <div class="filters">
@@ -275,6 +290,7 @@ td.nowrap { white-space: nowrap; }
     <div class="bar">
       <span class="count" id="count"></span>
       <div class="actions">
+        <button type="button" class="btn" id="print-btn" title="Print these records directly">Print</button>
         <button type="button" class="btn" id="share-btn" title="Copy these records as text to paste into WhatsApp or a message">Share</button>
         <button type="button" class="btn" id="pdf-btn" title="Save the report as a PDF">Save</button>
       </div>
@@ -336,6 +352,7 @@ td.nowrap { white-space: nowrap; }
 <script>
 /* ===== Login, self-activation, licence check and vendor admin (Firebase) ===== */
 (function () {
+  var SUPPORT = '9156873641';
   var FIREBASE_CONFIG = { apiKey: "AIzaSyD4Cau7q_Xmxp02ENskyJjkVyCEzFzVrRE", authDomain: "hgtransportregister.firebaseapp.com", projectId: "hgtransportregister", appId: "1:150046787500:web:f208dd4e5318b550501c09" };
   var $ = function (i) { return document.getElementById(i); }, auth, fs, TS, resolveApp, lastMsg = '', busy = false;
   var gate = document.createElement('div'); gate.id = 'gate'; document.body.append(gate);
@@ -345,17 +362,27 @@ td.nowrap { white-space: nowrap; }
   function cidOf(k) { return k.trim().toLowerCase().replace(/[^a-z0-9]/g, ''); }
   function emailOf(key, id) { key = cidOf(key); return key ? clean(id) + '@' + key + '.trreg.app' : id.trim().toLowerCase(); }
   function shell(h) { gate.className = ''; gate.innerHTML = '<div class="box"><div class="lg">&#128666;</div>' + h + '</div>'; }
+  function help() {
+    return '<div style="margin-top:18px;padding-top:14px;border-top:1px solid #e1e6e3;font-size:13px;color:#5a6a73">Need a licence key or help? Call / WhatsApp <a href="tel:' + SUPPORT + '">' + SUPPORT + '</a>' +
+      '<details style="margin-top:10px"><summary style="cursor:pointer;font-weight:600;color:#0e5a7a">Policies</summary><div style="margin-top:8px;line-height:1.5">' +
+      '<b>Licence and subscription:</b> Each licence key is for one company and is valid for one year from the day it is activated. Contact ' + SUPPORT + ' to renew before it expires.<br><br>' +
+      '<b>Login security:</b> Keep your login ID and password private. Do not share your account with other companies.<br><br>' +
+      '<b>Data and privacy:</b> Your records are stored in your own company account and are not shown to other companies.<br><br>' +
+      '<b>Payments and refunds:</b> Subscription fees are non-refundable once a licence is activated.<br><br>' +
+      '<b>Support:</b> For activation, renewal or any problem, call or WhatsApp ' + SUPPORT + '.</div></details>' +
+      '<div style="margin-top:14px;text-align:center;font-weight:600">Powered by HG</div></div>';
+  }
   function onEnter(ids, fn) { ids.forEach(function (i) { $(i).onkeydown = function (e) { if (e.key === 'Enter') fn(); }; }); }
 
   function loginView() {
     var m = lastMsg; lastMsg = '';
-    shell('<h2>Transport Register</h2><p>Sign in to your company account</p><label>Licence key</label><input id="g-k" placeholder="TR-XXXX-XXXX" autocapitalize="characters"><label>Login ID</label><input id="g-i" autocomplete="username"><label>Password</label><input id="g-p" type="password" autocomplete="current-password"><button id="g-go">Sign in</button><div class="e" id="g-e">' + esc(m) + '</div><p style="margin:16px 0 0">New licence key? <a href="#" id="g-act">Activate it here</a></p>');
+    shell('<h2>Transport Register</h2><p>Sign in to your company account</p><label>Licence key</label><input id="g-k" placeholder="TR-XXXX-XXXX" autocapitalize="characters"><label>Login ID</label><input id="g-i" autocomplete="username"><label>Password</label><input id="g-p" type="password" autocomplete="current-password"><button id="g-go">Sign in</button><div class="e" id="g-e">' + esc(m) + '</div><p style="margin:16px 0 0">New licence key? <a href="#" id="g-act">Activate it here</a></p>' + help());
     async function go() { $('g-e').textContent = ''; try { await auth.signInWithEmailAndPassword(emailOf($('g-k').value, $('g-i').value), $('g-p').value); } catch (e) { $('g-e').textContent = 'Wrong licence key, login ID or password.'; } }
     $('g-go').onclick = go; onEnter(['g-k', 'g-i', 'g-p'], go);
     $('g-act').onclick = function (e) { e.preventDefault(); activateView(); };
   }
   function activateView() {
-    shell('<h2>Activate your licence</h2><p>Enter the licence key you received, then choose your own login ID and password.</p><label>Licence key</label><input id="a-k" placeholder="TR-XXXX-XXXX" autocapitalize="characters"><label>Your company name</label><input id="a-n" autocomplete="organization"><label>Choose a login ID</label><input id="a-i" autocomplete="username"><label>Choose a password (min 6 characters)</label><input id="a-p" type="password" autocomplete="new-password"><label>Repeat password</label><input id="a-q" type="password" autocomplete="new-password"><button id="a-go">Activate and sign in</button><div class="e" id="a-e"></div><p style="margin:16px 0 0"><a href="#" id="a-back">Back to sign in</a></p>');
+    shell('<h2>Activate your licence</h2><p>Enter the licence key you received, then choose your own login ID and password.</p><label>Licence key</label><input id="a-k" placeholder="TR-XXXX-XXXX" autocapitalize="characters"><label>Your company name</label><input id="a-n" autocomplete="organization"><label>Choose a login ID</label><input id="a-i" autocomplete="username"><label>Choose a password (min 6 characters)</label><input id="a-p" type="password" autocomplete="new-password"><label>Repeat password</label><input id="a-q" type="password" autocomplete="new-password"><button id="a-go">Activate and sign in</button><div class="e" id="a-e"></div><p style="margin:16px 0 0"><a href="#" id="a-back">Back to sign in</a></p>' + help());
     $('a-go').onclick = activate; onEnter(['a-k', 'a-n', 'a-i', 'a-p', 'a-q'], activate);
     $('a-back').onclick = function (e) { e.preventDefault(); loginView(); };
   }
@@ -388,9 +415,9 @@ td.nowrap { white-space: nowrap; }
       return fs.doc('companies/' + cid + '/config/profile').set(window.TR_PROFILE);
     };
     var left = Math.ceil((d.expiresAt.toDate() - Date.now()) / 864e5), bar = document.createElement('div');
-    bar.style.cssText = 'font:12px system-ui,sans-serif;text-align:right;padding:6px 12px;color:#5a6560';
-    bar.innerHTML = '<span id="g-co">' + esc(window.TR_COMPANY) + '</span> &middot; Valid till ' + fd(d.expiresAt) + (left <= 30 ? ' <b style="color:#b3261e">(' + left + ' days left - renew soon)</b>' : '') + ' &middot; <a href="#" id="g-out">Sign out</a>';
-    document.body.prepend(bar); $('g-out').onclick = function (e) { e.preventDefault(); auth.signOut().then(function () { location.reload(); }); };
+    bar.id = 'app-foot'; bar.style.cssText = 'font:12px/1.7 system-ui,sans-serif;text-align:center;padding:18px 12px calc(18px + env(safe-area-inset-bottom,0px));color:#5a6560;border-top:1px solid #d8dbd3;margin-top:24px';
+    bar.innerHTML = '<b>Powered by HG</b> &middot; Call / WhatsApp ' + SUPPORT + ' &middot; Valid till ' + fd(d.expiresAt) + (left <= 30 ? ' <b style="color:#b3261e">(' + left + ' days left - renew soon)</b>' : '') + ' &middot; <a href="#" id="g-out">Sign out</a>';
+    document.body.append(bar); $('g-out').onclick = function (e) { e.preventDefault(); auth.signOut().then(function () { location.reload(); }); };
     resolveApp({
       db: { doc: function (p) { return fs.doc('companies/' + cid + '/' + p); }, collection: function (p) { return fs.collection('companies/' + cid + '/' + p); } },
       downloads: { save: function (o) { var a = document.createElement('a'); a.href = URL.createObjectURL(o.data); a.download = o.filename; document.body.append(a); a.click(); a.remove(); return Promise.resolve(); } }
@@ -755,6 +782,7 @@ td.nowrap { white-space: nowrap; }
     $('count').textContent = 'Showing ' + rows.length + ' of ' + sorted.length + ' entries';
     $('share-btn').disabled = !rows.length;
     $('pdf-btn').disabled = !rows.length;
+    $('print-btn').disabled = !rows.length;
 
     if (!rows.length) {
       $('records-table').innerHTML = sorted.length ? emptyBlock('No entries match', 'Change or clear the filters to see more.') : emptyBlock('No records yet', 'Add your first entry from the New entry tab.');
@@ -1001,6 +1029,17 @@ td.nowrap { white-space: nowrap; }
       .catch(function (e) { if (!e || e.code !== 'declined') toast('Could not save the file.'); });
   }
 
+  function printRecords() {
+    var rows = filteredEntries(sortedEntries(state.entries));
+    if (!rows.length) return;
+    var P = window.TR_PROFILE || {};
+    $('print-head').innerHTML = '<div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">' +
+      (P.logo ? '<img src="' + P.logo + '" alt="" style="max-height:48px;max-width:150px;object-fit:contain">' : '') +
+      '<div><div style="font-size:18px;font-weight:700">' + esc(window.TR_COMPANY || 'Transport Register') + '</div>' +
+      '<div style="font-size:11px">Records report &middot; Printed on ' + fmtDate(todayStr()) + ' &middot; ' + esc(filterNote()) + '</div></div></div>';
+    window.print();
+  }
+
   /* ---------- Events ---------- */
   function bind() {
     window.addEventListener('hashchange', route);
@@ -1024,6 +1063,7 @@ td.nowrap { white-space: nowrap; }
     });
     ['flt-from', 'flt-to'].forEach(function (id) { $(id).addEventListener('input', function () { $('flt-period').value = ''; }); });
     $('pdf-btn').addEventListener('click', exportPdf);
+    $('print-btn').addEventListener('click', printRecords);
     $('share-close').addEventListener('click', function () { $('sharebox').hidden = true; });
     $('records-table').addEventListener('click', function (ev) {
       var b = ev.target.closest('button[data-act]'); if (!b) return;
