@@ -342,7 +342,7 @@ td.nowrap { white-space: nowrap; }
     </div>
     <div class="panel" id="st-panel" hidden>
       <h3 style="margin:0 0 2px">Staff logins</h3>
-      <p class="sub" style="margin:0 0 12px">Add a separate login for each staff member. Each login works on one device at a time, and every entry shows who made it.</p>
+      <p class="sub" style="margin:0 0 12px">Add a separate login for each staff member. Only one staff member can be signed in at a time: when another staff member signs in, the first is signed out. Every entry shows who made it.</p>
       <form class="addrow" id="st-form" novalidate style="flex-wrap:wrap">
         <input type="text" id="st-name" maxlength="40" placeholder="Staff name" aria-label="Staff name" autocomplete="off" style="min-width:130px">
         <input type="text" id="st-id" maxlength="30" placeholder="Login ID" aria-label="Login ID" autocomplete="off" autocapitalize="none" style="min-width:110px">
@@ -489,12 +489,14 @@ td.nowrap { white-space: nowrap; }
       downloads: { save: function (o) { var a = document.createElement('a'); a.href = URL.createObjectURL(o.data); a.download = o.filename; document.body.append(a); a.click(); a.remove(); return Promise.resolve(); } }
     });
   }
-  function startSession(u) {
-    var sid = Math.random().toString(36).slice(2) + Date.now().toString(36), ref = fs.doc('sessions/' + u.uid);
-    ref.set({ sid: sid, at: firebase.firestore.FieldValue.serverTimestamp() }).catch(function () {});
+  function startSession(u, cid) {
+    var staff = window.TR_USER && window.TR_USER.role === 'staff';
+    var sid = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    var ref = staff ? fs.doc('companies/' + cid + '/config/staffSession') : fs.doc('sessions/' + u.uid);
+    ref.set({ sid: sid, by: (window.TR_USER && window.TR_USER.name) || '', at: firebase.firestore.FieldValue.serverTimestamp() }).catch(function () {});
     ref.onSnapshot(function (sn) {
       if (sn.exists && !sn.metadata.hasPendingWrites && sn.data().sid !== sid) {
-        try { sessionStorage.setItem('tr_msg', 'You were signed out because this login was opened on another device.'); } catch (x) {}
+        try { sessionStorage.setItem('tr_msg', staff ? 'You were signed out because another staff member signed in on a different device. Only one staff login can be used at a time.' : 'You were signed out because this login was opened on another device.'); } catch (x) {}
         auth.signOut().then(function () { location.reload(); });
       }
     }, function () {});
@@ -513,7 +515,7 @@ td.nowrap { white-space: nowrap; }
       if (!d.active) throw 'Your account is disabled. Please contact your software provider.';
       if (d.expiresAt.toDate() < new Date()) throw 'Your yearly subscription expired on ' + fd(d.expiresAt) + '. Please renew.';
       window.TR_USER = { uid: u.uid, id: md.loginId || '', name: md.name || md.loginId || ((md.role || 'owner') === 'owner' ? 'Owner' : 'Staff'), role: md.role || 'owner' };
-      startSession(u);
+      startSession(u, cid);
       await ready(cid, d);
     } catch (e) {
       if (e && e.code === 'unavailable') { shell('<h2>No internet</h2><p>Reconnect to the internet, then tap Try again.</p><button id="g-rt">Try again</button>' + help()); $('g-rt').onclick = function () { enter(u); }; return; }
@@ -786,7 +788,7 @@ td.nowrap { white-space: nowrap; }
       clearTimeout(timer);
       setStatus(e && e.code === 'permission-denied' ? LICENCE_MSG : e && e.code === 'revoked' ? 'Your access to these records has changed. Reopen the page.' : 'Saved records stopped updating. Reload the page to reconnect.');
     }
-    ns.db.doc('config/lists').onSnapshot(function (snap) {
+    ns.db.doc('config/lists').onSnapshot({ includeMetadataChanges: true }, function (snap) {
       state.lists = normLists(snap.exists ? snap.data() : null);
       state.parties = normParties(snap.exists ? snap.data() : null);
       live(snap); renderLists();
@@ -797,7 +799,7 @@ td.nowrap { white-space: nowrap; }
       loadedFrom = from; state.loading = true; renderLoadNote();
       var col = ns.db.collection('entries'), q = from ? col.where('date', '>=', from) : col;
       setTimeout(function () { if (state.loading && loadedFrom === from) { state.loading = false; renderLoadNote(); renderEntries(); } }, 8000);
-      entriesUnsub = q.onSnapshot(function (snap) {
+      entriesUnsub = q.onSnapshot({ includeMetadataChanges: true }, function (snap) {
         state.entries = snap.docs.map(function (d) { var o = stripId(d.data()); o.id = d.id; return o; });
         live(snap);
         if (!snap.metadata.fromCache) { state.loading = false; var w = entriesWaiters; entriesWaiters = []; w.forEach(function (f) { f(true); }); }
