@@ -973,6 +973,8 @@ td.nowrap { white-space: nowrap; }
     sorted = sorted || sortedEntries(state.entries);
     var rows = filteredEntries(sorted);
     var routeMode = state.recMode === 'route', needRoute = routeMode && !$('flt-route').value;
+    var sig = JSON.stringify(filters()) + routeMode; if (state.recSig !== sig) { state.recSig = sig; state.recLimit = 200; }
+    var lim = state.recLimit || 200, trunc = false;
     if (needRoute) rows = [];
     var qty = 0, handling = 0, paid = 0, topay = 0, topayAmt = 0;
     rows.forEach(function (e) {
@@ -1014,14 +1016,15 @@ td.nowrap { white-space: nowrap; }
       body = '';
       ['Paid', 'To Pay'].forEach(function (g) {
         var part = rows.filter(function (e) { return e.payment === g; }); if (!part.length) return;
+        if (part.length > lim) trunc = true;
         var sq = 0, sh = 0, sa = 0;
         part.forEach(function (e) { sq += Number(e.qty) || 0; sh += Number(e.handling) || 0; if (g === 'To Pay') sa += Number(e.amount) || 0; });
-        body += '<tr class="grp"><td colspan="12"><b>' + g + '</b> &middot; ' + part.length + (part.length === 1 ? ' entry' : ' entries') + '</td></tr>' + part.map(recRow).join('') +
+        body += '<tr class="grp"><td colspan="12"><b>' + g + '</b> &middot; ' + part.length + (part.length === 1 ? ' entry' : ' entries') + '</td></tr>' + part.slice(0, lim).map(recRow).join('') +
           '<tr class="grp"><td colspan="6"><b>' + g + ' total</b></td><td class="num"><b>' + fmtNum(sq) + '</b></td><td colspan="2"></td><td class="num"><b>' + (g === 'To Pay' ? fmtMoney(sa) : '-') + '</b></td><td class="num"><b>' + fmtMoney(sh) + '</b></td><td></td></tr>';
       });
       body += '<tr class="grp"><td colspan="6"><b>ROUTE TOTAL &middot; ' + esc(f0.route.toUpperCase()) + '</b></td><td class="num"><b>' + fmtNum(qty) + '</b></td><td colspan="2"></td><td class="num"><b>' + fmtMoney(topayAmt) + '</b></td><td class="num"><b>' + fmtMoney(handling) + '</b></td><td></td></tr>';
-    } else body = rows.map(recRow).join('');
-    $('records-table').innerHTML = head + body + '</tbody></table>';
+    } else { body = rows.slice(0, lim).map(recRow).join(''); if (rows.length > lim) trunc = true; }
+    $('records-table').innerHTML = head + body + '</tbody></table>' + (trunc ? '<div class="actions" style="padding:12px;align-items:center"><span class="count">Showing the first ' + lim + (routeMode ? ' of each list' : ' of ' + rows.length) + '. Totals include every entry.</span><button type="button" class="btn" id="more-rows">Show 200 more</button></div>' : '');
   }
 
   /* ---------- Entry form ---------- */
@@ -1187,6 +1190,7 @@ td.nowrap { white-space: nowrap; }
   function shareList() {
     var rows = filteredEntries(sortedEntries(state.entries));
     if (!rows.length) return;
+    if (rows.length > 300) { toast('Too many entries to copy as text (' + rows.length + '). Narrow the filters, or use Save.'); return; }
     copyText(listText(rows), 'Copied. Paste it into WhatsApp or a message.');
   }
 
@@ -1203,7 +1207,7 @@ td.nowrap { white-space: nowrap; }
   }
   function exportPdf() {
     var rows = filteredEntries(sortedEntries(state.entries));
-    if (!rows.length) return;
+    if (!rows.length || !okSize(rows.length)) return;
     if (!ns.downloads) { toast('Saving files is not available here.'); return; }
     var J = window.jspdf && window.jspdf.jsPDF;
     if (!J) { toast('The PDF tool did not load. Check your connection and try again.'); return; }
@@ -1261,9 +1265,14 @@ td.nowrap { white-space: nowrap; }
       .catch(function (e) { if (!e || e.code !== 'declined') toast('Could not save the file.'); });
   }
 
+  function okSize(n) {
+    if (n > 6000) { toast('That is ' + n + ' entries, too many for one report. Choose a shorter period or a route.'); return false; }
+    if (n > 1500 && !window.confirm('This report has ' + n + ' entries (about ' + Math.ceil(n / 40) + ' pages) and may take a while. Continue?')) return false;
+    return true;
+  }
   function printRecords() {
     var rows = filteredEntries(sortedEntries(state.entries));
-    if (!rows.length) return;
+    if (!rows.length || !okSize(rows.length)) return;
     var P = window.TR_PROFILE || {};
     var groups = {}, html = '', tq = 0, tp = 0, tc = 0;
     rows.forEach(function (e) { var k = e.from || '(no place)'; (groups[k] = groups[k] || []).push(e); });
@@ -1428,6 +1437,7 @@ td.nowrap { white-space: nowrap; }
     });
     $('share-close').addEventListener('click', function () { $('sharebox').hidden = true; });
     $('records-table').addEventListener('click', function (ev) {
+      if (ev.target.id === 'more-rows') { state.recLimit = (state.recLimit || 200) + 200; renderRecords(); return; }
       var b = ev.target.closest('button[data-act]'); if (!b) return;
       var act = b.getAttribute('data-act'), id = b.getAttribute('data-id');
       if (act === 'edit') startEdit(id);
