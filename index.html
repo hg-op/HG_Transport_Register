@@ -1,4 +1,5 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}tr.grp td{background:rgba(120,140,150,.16)}
+</style></head><body>
 <title>Transport Register</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
@@ -207,7 +208,7 @@ td.nowrap { white-space: nowrap; }
 @media print {
   html, body { background: #fff; color: #000; padding: 0 !important; margin: 0 !important; height: auto; min-height: 0; }
   .app, #view-records { display: block !important; margin: 0; max-width: none; gap: 0; }
-  .top, .status, #view-entry, #view-setup, #view-records .panel, #view-records .bar, #sharebox, .rowact, #app-foot, #offline-bar, .toast, #gate { display: none !important; }
+  .top, .status, #view-entry, #view-setup, #view-records .panel, #view-records .bar, #rec-mode, #load-note, #sharebox, .rowact, #app-foot, #offline-bar, .toast, #gate { display: none !important; }
   .print-only { display: block; }
   #view-records .summary, #view-records .tablewrap { display: none !important; }
   #print-head { display: block; }
@@ -297,9 +298,14 @@ td.nowrap { white-space: nowrap; }
   <!-- RECORDS -->
   <section id="view-records" class="stack" hidden>
     <div class="print-only" id="print-head"></div>
+    <div id="rec-mode" role="group" aria-label="Records view" style="display:flex;gap:8px;flex-wrap:wrap">
+      <button type="button" class="btn primary" id="mode-all" aria-pressed="true">All records</button>
+      <button type="button" class="btn" id="mode-route" aria-pressed="false">Route wise data</button>
+    </div>
     <div class="summary" id="summary"></div>
     <div class="panel">
       <div class="filters">
+        <div class="field" id="route-field" hidden><label for="flt-route">Route (coming from)</label><select id="flt-route"></select></div>
         <div class="field search"><label for="q">Search</label><input type="search" id="q" placeholder="LR no., vehicle, driver, product, place"></div>
         <div class="field"><label for="flt-period">Period</label><select id="flt-period"><option value="">Custom dates</option><option value="d0">Today (daily)</option><option value="m6">Last 6 months</option><option value="m12">Last 1 year</option></select></div>
         <div class="field"><label for="flt-from">From date</label><input type="date" id="flt-from"></div>
@@ -339,18 +345,6 @@ td.nowrap { white-space: nowrap; }
       <div class="field"><label for="co-name">Company name</label><input id="co-name" type="text" autocomplete="organization"></div>
       <div class="field" style="margin-top:12px"><label for="co-file">Logo (optional)</label><img id="co-logo" alt="Logo" hidden><input id="co-file" type="file" accept="image/*"></div>
       <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><button type="button" class="btn primary" id="co-save">Save company details</button><button type="button" class="btn" id="co-remove" hidden>Remove logo</button></div>
-    </div>
-    <div class="panel" id="st-panel" hidden>
-      <h3 style="margin:0 0 2px">Staff logins</h3>
-      <p class="sub" style="margin:0 0 12px">Add a separate login for each staff member. Only one staff member can be signed in at a time: when another staff member signs in, the first is signed out. Every entry shows who made it.</p>
-      <form class="addrow" id="st-form" novalidate style="flex-wrap:wrap">
-        <input type="text" id="st-name" maxlength="40" placeholder="Staff name" aria-label="Staff name" autocomplete="off" style="min-width:130px">
-        <input type="text" id="st-id" maxlength="30" placeholder="Login ID" aria-label="Login ID" autocomplete="off" autocapitalize="none" style="min-width:110px">
-        <input type="text" id="st-pw" maxlength="40" placeholder="Password (min 6)" aria-label="Password" autocomplete="off" style="min-width:130px">
-        <button type="submit" class="btn primary" id="st-add">Add</button>
-      </form>
-      <p class="err" id="st-err" role="alert" hidden></p>
-      <ul class="chips" id="st-list"></ul>
     </div>
     <div class="panel" id="pw-panel" hidden>
       <h3 style="margin:0 0 2px">Change my password</h3>
@@ -466,19 +460,6 @@ td.nowrap { white-space: nowrap; }
       var sp = $('g-co'); if (sp) sp.textContent = window.TR_COMPANY;
       return fs.doc('companies/' + cid + '/config/profile').set(window.TR_PROFILE);
     };
-    window.TR_STAFF = {
-      add: async function (name, id, pw) {
-        var sec = firebase.initializeApp(FIREBASE_CONFIG, 's' + Date.now()), cr = null;
-        try {
-          cr = await sec.auth().createUserWithEmailAndPassword(id + '@' + cid + '.trreg.app', pw);
-          var bt = fs.batch();
-          bt.set(fs.doc('users/' + cr.user.uid), { companyId: cid, loginId: id, role: 'staff', name: name });
-          bt.set(fs.doc('companies/' + cid + '/staff/' + cr.user.uid), { loginId: id, name: name, disabled: false });
-          await bt.commit(); await sec.auth().signOut();
-        } catch (e) { if (cr) { try { await cr.user.delete(); } catch (x) {} } throw e; } finally { sec.delete(); }
-      },
-      toggle: function (uid, dis) { var bt = fs.batch(); bt.update(fs.doc('users/' + uid), { disabled: dis }); bt.update(fs.doc('companies/' + cid + '/staff/' + uid), { disabled: dis }); return bt.commit(); }
-    };
     window.TR_CHANGE_PW = async function (cur, nw) { var cu = auth.currentUser; await cu.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(cu.email, cur)); await cu.updatePassword(nw); };
     var left = Math.ceil((d.expiresAt.toDate() - Date.now()) / 864e5), bar = document.createElement('div');
     bar.id = 'app-foot'; bar.style.cssText = 'font:12px/1.7 system-ui,sans-serif;text-align:center;padding:18px 12px calc(18px + env(safe-area-inset-bottom,0px));color:#5a6560;border-top:1px solid #d8dbd3;margin-top:24px';
@@ -489,14 +470,12 @@ td.nowrap { white-space: nowrap; }
       downloads: { save: function (o) { var a = document.createElement('a'); a.href = URL.createObjectURL(o.data); a.download = o.filename; document.body.append(a); a.click(); a.remove(); return Promise.resolve(); } }
     });
   }
-  function startSession(u, cid) {
-    var staff = window.TR_USER && window.TR_USER.role === 'staff';
-    var sid = Math.random().toString(36).slice(2) + Date.now().toString(36);
-    var ref = staff ? fs.doc('companies/' + cid + '/config/staffSession') : fs.doc('sessions/' + u.uid);
-    ref.set({ sid: sid, by: (window.TR_USER && window.TR_USER.name) || '', at: firebase.firestore.FieldValue.serverTimestamp() }).catch(function () {});
+  function startSession(u) {
+    var sid = Math.random().toString(36).slice(2) + Date.now().toString(36), ref = fs.doc('sessions/' + u.uid);
+    ref.set({ sid: sid, at: firebase.firestore.FieldValue.serverTimestamp() }).catch(function () {});
     ref.onSnapshot(function (sn) {
       if (sn.exists && !sn.metadata.hasPendingWrites && sn.data().sid !== sid) {
-        try { sessionStorage.setItem('tr_msg', staff ? 'You were signed out because another staff member signed in on a different device. Only one staff login can be used at a time.' : 'You were signed out because this login was opened on another device.'); } catch (x) {}
+        try { sessionStorage.setItem('tr_msg', 'You were signed out because this login was opened on another device.'); } catch (x) {}
         auth.signOut().then(function () { location.reload(); });
       }
     }, function () {});
@@ -511,7 +490,7 @@ td.nowrap { white-space: nowrap; }
       if ((await fs.doc('admins/' + u.uid).get()).exists) { vendorView(); return; }
       var m = await fs.doc('users/' + u.uid).get(); if (!m.exists) throw 0;
       var md = m.data(), cid = md.companyId, d = (await fs.doc('companies/' + cid).get()).data();
-      if (md.disabled) throw 'Your login has been disabled by your company owner.';
+      if (md.role === 'staff') throw 'Staff logins are no longer used. Please sign in with your company login.';
       if (!d.active) throw 'Your account is disabled. Please contact your software provider.';
       if (d.expiresAt.toDate() < new Date()) throw 'Your yearly subscription expired on ' + fd(d.expiresAt) + '. Please renew.';
       window.TR_USER = { uid: u.uid, id: md.loginId || '', name: md.name || md.loginId || ((md.role || 'owner') === 'owner' ? 'Owner' : 'Staff'), role: md.role || 'owner' };
@@ -568,7 +547,7 @@ td.nowrap { white-space: nowrap; }
       if (typeof firebase === 'undefined') { shell('<h2>Cannot load the app</h2><p>Please check your internet connection, then try again.</p><button id="g-rl">Try again</button>' + help()); $('g-rl').onclick = function () { location.reload(); }; return; }
       resolveApp = res; firebase.initializeApp(FIREBASE_CONFIG); auth = firebase.auth(); fs = firebase.firestore(); TS = firebase.firestore.Timestamp;
       try { fs.enablePersistence({ synchronizeTabs: true }).catch(function () {}); } catch (x) {}
-      auth.onAuthStateChanged(function (u) { if (busy) return; if (u) enter(u); else loginView(); });
+      auth.onAuthStateChanged(function (u) { if (busy) return; if (u) enter(u); else if (document.body.contains(gate)) loginView(); });
     });
   };
 })();
@@ -754,29 +733,6 @@ td.nowrap { white-space: nowrap; }
       window.TR_CHANGE_PW(cur, n1).then(function () { say('Password changed.', true); $('pw-form').reset(); },
         function (e) { say(e && (e.code === 'auth/wrong-password' || e.code === 'auth/invalid-credential') ? 'Your current password is wrong.' : 'Could not change the password. Check your connection and try again.'); });
     });
-    if (!isOwner()) return;
-    $('st-panel').hidden = false;
-    ns.db.collection('staff').onSnapshot(function (snap) {
-      var arr = snap.docs.map(function (d) { var o = d.data(); o.uid = d.id; return o; });
-      $('st-list').innerHTML = arr.length ? arr.map(function (x) {
-        return '<li><span>' + esc(x.name || x.loginId) + ' <span class="mono">· ' + esc(x.loginId) + (x.disabled ? ' · disabled' : '') + '</span></span>' +
-          '<button type="button" class="btn small" data-tg="' + esc(x.uid) + '" data-dis="' + (x.disabled ? '0' : '1') + '">' + (x.disabled ? 'Enable' : 'Disable') + '</button></li>';
-      }).join('') : '<li class="none" style="border:0;background:none;padding:0">No staff logins yet.</li>';
-    }, function () {});
-    $('st-list').addEventListener('click', function (ev) {
-      var b = ev.target.closest('button[data-tg]'); if (!b) return;
-      window.TR_STAFF.toggle(b.getAttribute('data-tg'), b.getAttribute('data-dis') === '1').catch(function () { toast('Could not update. Try again.'); });
-    });
-    $('st-form').addEventListener('submit', function (ev) {
-      ev.preventDefault();
-      var er = $('st-err'), name = cleanText($('st-name').value), id = $('st-id').value.trim().toLowerCase().replace(/[^a-z0-9._-]/g, ''), pw = $('st-pw').value, btn = $('st-add');
-      er.hidden = true;
-      if (!name || id.length < 3 || pw.length < 6) { er.hidden = false; er.textContent = 'Enter the staff name, a login ID (at least 3 letters or numbers) and a password of at least 6 characters.'; return; }
-      btn.disabled = true;
-      window.TR_STAFF.add(name, id, pw).then(function () { $('st-form').reset(); toast('Staff login added. Give them the licence key, login ID and password.'); },
-        function (x) { er.hidden = false; er.textContent = x && x.code === 'auth/email-already-in-use' ? 'That login ID is already taken. Choose another.' : 'Could not add the staff login. Try again.'; })
-        .then(function () { btn.disabled = false; });
-    });
   }
   function startDb() {
     state.mode = 'db'; state.ready = true;
@@ -914,9 +870,23 @@ td.nowrap { white-space: nowrap; }
       if (state.lists[l.key].length) h.hidden = true;
       else { h.hidden = false; h.innerHTML = 'None yet. <a href="#setup">Add in Setup</a>'; }
     });
-    fillSelect($('flt-vehicle'), state.lists.vehicles.concat(vehiclesInEntries()), 'All');
+    fillSelect($('flt-vehicle'), state.lists.vehicles.concat(vehiclesInEntries()), 'All'); fillSelect($('flt-route'), routeList(), 'Choose a route');
     renderSetup();
     renderEntries();
+  }
+  function routeList() {
+    var seen = {}, out = [];
+    state.lists.origins.concat(state.entries.map(function (e) { return e.from; })).forEach(function (n) { if (n && !seen[n]) { seen[n] = 1; out.push(n); } });
+    return out.sort(byText);
+  }
+  function setMode(m) {
+    state.recMode = m; var rt = m === 'route';
+    $('mode-all').className = 'btn' + (rt ? '' : ' primary'); $('mode-route').className = 'btn' + (rt ? ' primary' : '');
+    $('mode-all').setAttribute('aria-pressed', String(!rt)); $('mode-route').setAttribute('aria-pressed', String(rt));
+    $('route-field').hidden = !rt;
+    ['q', 'flt-pay', 'flt-vehicle'].forEach(function (id) { var f = $(id).closest('.field'); if (f) f.hidden = rt; if (rt) $(id).value = ''; });
+    if (!rt) $('flt-route').value = '';
+    renderRecords();
   }
   function vehiclesInEntries() {
     var seen = {}; state.lists.vehicles.forEach(function (v) { seen[v] = 1; });
@@ -977,12 +947,12 @@ td.nowrap { white-space: nowrap; }
         return '<tr><td class="nowrap">' + fmtDate(e.date) + '</td><td class="mono">' + esc(e.lrNo) + '</td><td>' + partyCell(e) + '</td><td class="mono nowrap">' + esc(e.vehicle) + '</td><td>' + esc(e.product) + '</td><td class="num">' + fmtNum(e.qty) + '</td><td>' + payPill(e.payment) + (e.payment === 'To Pay' ? ' <span class="mono">' + fmtMoney(e.amount) + '</span>' : '') + '</td></tr>';
       }).join('') + '</tbody></table>' : emptyBlock('No entries yet', 'Your saved entries will appear here.');
     renderRecords(sorted);
-    fillSelect($('flt-vehicle'), state.lists.vehicles.concat(vehiclesInEntries()), 'All');
+    fillSelect($('flt-vehicle'), state.lists.vehicles.concat(vehiclesInEntries()), 'All'); fillSelect($('flt-route'), routeList(), 'Choose a route');
     checkLrDup();
   }
 
   function filters() {
-    return { q: $('q').value.trim().toLowerCase(), from: $('flt-from').value, to: $('flt-to').value, pay: $('flt-pay').value, vehicle: $('flt-vehicle').value };
+    return { q: $('q').value.trim().toLowerCase(), from: $('flt-from').value, to: $('flt-to').value, pay: $('flt-pay').value, vehicle: $('flt-vehicle').value, route: $('flt-route').value };
   }
   function filteredEntries(sorted) {
     var f = filters();
@@ -991,6 +961,7 @@ td.nowrap { white-space: nowrap; }
       if (f.to && e.date > f.to) return false;
       if (f.pay && e.payment !== f.pay) return false;
       if (f.vehicle && e.vehicle !== f.vehicle) return false;
+      if (f.route && e.from !== f.route) return false;
       if (f.q) {
         var hay = [e.lrNo, e.party, e.mobile, e.vehicle, e.driver, e.product, e.from, e.remarks, e.payment].join(' ').toLowerCase();
         if (hay.indexOf(f.q) < 0) return false;
@@ -1001,6 +972,8 @@ td.nowrap { white-space: nowrap; }
   function renderRecords(sorted) {
     sorted = sorted || sortedEntries(state.entries);
     var rows = filteredEntries(sorted);
+    var routeMode = state.recMode === 'route', needRoute = routeMode && !$('flt-route').value;
+    if (needRoute) rows = [];
     var qty = 0, handling = 0, paid = 0, topay = 0, topayAmt = 0;
     rows.forEach(function (e) {
       qty += Number(e.qty) || 0; handling += Number(e.handling) || 0;
@@ -1013,17 +986,20 @@ td.nowrap { white-space: nowrap; }
       '<div><div class="k">Paid</div><div class="v">' + paid + '</div></div>' +
       '<div><div class="k">To Pay</div><div class="v">' + topay + '</div></div>' +
       '<div><div class="k">To Pay amount</div><div class="v">' + fmtMoney(topayAmt) + '</div></div>';
-    $('count').textContent = 'Showing ' + rows.length + ' of ' + sorted.length + ' entries';
+    var f0 = filters();
+    $('count').textContent = routeMode && f0.route
+      ? 'Route ' + f0.route + '  |  ' + (f0.from || f0.to ? (f0.from ? fmtDate(f0.from) : 'start') + ' to ' + (f0.to ? fmtDate(f0.to) : 'today') + '  |  ' : '') + rows.length + (rows.length === 1 ? ' entry' : ' entries')
+      : 'Showing ' + rows.length + ' of ' + sorted.length + ' entries';
     $('share-btn').disabled = !rows.length;
     $('pdf-btn').disabled = !rows.length || state.loading;
     $('print-btn').disabled = !rows.length || state.loading;
 
     if (!rows.length) {
-      $('records-table').innerHTML = sorted.length ? emptyBlock('No entries match', 'Change or clear the filters to see more.') : emptyBlock('No records yet', 'Add your first entry from the New entry tab.');
+      $('records-table').innerHTML = needRoute ? emptyBlock('Choose a route', 'Pick a route above to see all its entries with totals.') : sorted.length ? emptyBlock('No entries match', 'Change or clear the filters to see more.') : emptyBlock('No records yet', 'Add your first entry from the New entry tab.');
       return;
     }
-    var head = '<table><thead><tr><th>Date</th><th>LR no.</th><th>Customer</th><th>Vehicle</th><th>Driver</th><th>Product</th><th class="num">Qty</th><th>From</th><th>Payment</th><th class="num">To Pay amt.</th><th class="num">Handling</th><th>By</th><th></th></tr></thead><tbody>';
-    var body = rows.map(function (e) {
+    var head = '<table><thead><tr><th>Date</th><th>LR no.</th><th>Customer</th><th>Vehicle</th><th>Driver</th><th>Product</th><th class="num">Qty</th><th>From</th><th>Payment</th><th class="num">To Pay amt.</th><th class="num">Handling</th><th></th></tr></thead><tbody>';
+    function recRow(e) {
       var act = state.confirmId === e.id
         ? '<span class="count">Delete this entry?</span><button type="button" class="btn small danger" data-act="del-yes" data-id="' + esc(e.id) + '">Delete</button><button type="button" class="btn small" data-act="del-no">Keep</button>'
         : '<button type="button" class="btn small" data-act="share" data-id="' + esc(e.id) + '">Share</button><button type="button" class="btn small" data-act="edit" data-id="' + esc(e.id) + '">Edit</button><button type="button" class="btn small" data-act="del" data-id="' + esc(e.id) + '">Delete</button>';
@@ -1031,8 +1007,20 @@ td.nowrap { white-space: nowrap; }
         '<td>' + partyCell(e) + '</td><td class="mono nowrap">' + esc(e.vehicle) + '</td><td class="nowrap">' + esc(e.driver) + '</td><td>' + esc(e.product) + '</td>' +
         '<td class="num">' + fmtNum(e.qty) + '</td><td>' + esc(e.from) + '</td><td>' + payPill(e.payment) + '</td>' +
         '<td class="num">' + (e.payment === 'To Pay' ? fmtMoney(e.amount) : '-') + '</td>' +
-        '<td class="num">' + fmtMoney(e.handling) + '</td><td class="nowrap">' + esc(e.by || '') + '</td><td><div class="rowact">' + act + '</div></td></tr>';
-    }).join('');
+        '<td class="num">' + fmtMoney(e.handling) + '</td><td><div class="rowact">' + act + '</div></td></tr>';
+    }
+    var body;
+    if (routeMode) {
+      body = '';
+      ['Paid', 'To Pay'].forEach(function (g) {
+        var part = rows.filter(function (e) { return e.payment === g; }); if (!part.length) return;
+        var sq = 0, sh = 0, sa = 0;
+        part.forEach(function (e) { sq += Number(e.qty) || 0; sh += Number(e.handling) || 0; if (g === 'To Pay') sa += Number(e.amount) || 0; });
+        body += '<tr class="grp"><td colspan="12"><b>' + g + '</b> &middot; ' + part.length + (part.length === 1 ? ' entry' : ' entries') + '</td></tr>' + part.map(recRow).join('') +
+          '<tr class="grp"><td colspan="6"><b>' + g + ' total</b></td><td class="num"><b>' + fmtNum(sq) + '</b></td><td colspan="2"></td><td class="num"><b>' + (g === 'To Pay' ? fmtMoney(sa) : '-') + '</b></td><td class="num"><b>' + fmtMoney(sh) + '</b></td><td></td></tr>';
+      });
+      body += '<tr class="grp"><td colspan="6"><b>ROUTE TOTAL &middot; ' + esc(f0.route.toUpperCase()) + '</b></td><td class="num"><b>' + fmtNum(qty) + '</b></td><td colspan="2"></td><td class="num"><b>' + fmtMoney(topayAmt) + '</b></td><td class="num"><b>' + fmtMoney(handling) + '</b></td><td></td></tr>';
+    } else body = rows.map(recRow).join('');
     $('records-table').innerHTML = head + body + '</tbody></table>';
   }
 
@@ -1136,7 +1124,7 @@ td.nowrap { white-space: nowrap; }
     var rec = {
       date: v.date, lrNo: v.lrNo, party: v.party, mobile: v.mobile, vehicle: v.vehicle, driver: v.driver, product: v.product,
       qty: v.qty, from: v.from, payment: v.payment, amount: v.amount, handling: v.handling, remarks: v.remarks,
-      by: existing && existing.by ? existing.by : (window.TR_USER ? window.TR_USER.name : ''), createdAt: existing && existing.createdAt ? existing.createdAt : Date.now(), updatedAt: Date.now()
+      createdAt: existing && existing.createdAt ? existing.createdAt : Date.now(), updatedAt: Date.now()
     };
     var wasEdit = !!existing;
     if (v.saveParty && v.party) addParty(v.party, v.mobile);
@@ -1207,6 +1195,7 @@ td.nowrap { white-space: nowrap; }
   function filterNote() {
     var f = filters(); var bits = [];
     if (f.from || f.to) bits.push('Dates: ' + (f.from ? fmtDate(f.from) : 'start') + ' to ' + (f.to ? fmtDate(f.to) : 'today'));
+    if (f.route) bits.unshift('Route: ' + f.route);
     if (f.pay) bits.push('Payment: ' + f.pay);
     if (f.vehicle) bits.push('Vehicle: ' + f.vehicle);
     if (f.q) bits.push('Search: ' + f.q);
@@ -1359,7 +1348,7 @@ td.nowrap { white-space: nowrap; }
       var rec = {
         date: String(e.date || ''), lrNo: String(e.lrNo || ''), party: String(e.party || ''), mobile: String(e.mobile || ''), vehicle: String(e.vehicle || ''), driver: String(e.driver || ''),
         product: String(e.product || ''), qty: Number(e.qty) || 0, from: String(e.from || ''), payment: e.payment === 'Paid' ? 'Paid' : 'To Pay',
-        amount: Number(e.amount) || 0, handling: Number(e.handling) || 0, remarks: String(e.remarks || ''), by: String(e.by || ''),
+        amount: Number(e.amount) || 0, handling: Number(e.handling) || 0, remarks: String(e.remarks || ''),
         createdAt: Number(e.createdAt) || Date.now(), updatedAt: Number(e.updatedAt) || Date.now()
       };
       if (!rec.date) { skipped++; return; }
@@ -1411,13 +1400,15 @@ td.nowrap { white-space: nowrap; }
     });
     $('pay-paid').addEventListener('change', toggleAmount);
     $('pay-topay').addEventListener('change', function () { toggleAmount(); if (this.checked) $('f-amount').focus(); });
-    ['q', 'flt-from', 'flt-to', 'flt-pay', 'flt-vehicle'].forEach(function (id) {
+    ['q', 'flt-from', 'flt-to', 'flt-pay', 'flt-vehicle', 'flt-route'].forEach(function (id) {
       $(id).addEventListener('input', function () { renderRecords(); });
     });
     $('clear-filters').addEventListener('click', function () {
-      $('q').value = ''; $('flt-from').value = ''; $('flt-to').value = ''; $('flt-pay').value = ''; $('flt-vehicle').value = ''; $('flt-period').value = '';
+      $('q').value = ''; $('flt-from').value = ''; $('flt-to').value = ''; $('flt-pay').value = ''; $('flt-vehicle').value = ''; $('flt-period').value = ''; $('flt-route').value = '';
       renderRecords();
     });
+    $('mode-all').addEventListener('click', function () { setMode('all'); });
+    $('mode-route').addEventListener('click', function () { setMode('route'); });
     $('share-btn').addEventListener('click', shareList);
     $('flt-period').addEventListener('change', function () {
       var v = this.value; if (!v) return; var d = new Date();
