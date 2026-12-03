@@ -2,7 +2,8 @@
 </style></head><body>
 <title>Transport Register</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin><link rel="preconnect" href="https://firestore.googleapis.com"><link rel="preconnect" href="https://identitytoolkit.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap"></noscript>
 <style>
 /* Layout: a ledger-style working desk. Top bar with three tabs (New Entry, Records, Setup); forms and tables sit on flat panels, numbers and LR/vehicle codes in mono. */
 :root {
@@ -307,7 +308,7 @@ td.nowrap { white-space: nowrap; }
       <div class="filters">
         <div class="field" id="route-field" hidden><label for="flt-route">Route (coming from)</label><select id="flt-route"></select></div>
         <div class="field search"><label for="q">Search</label><input type="search" id="q" placeholder="LR no., vehicle, driver, product, place"></div>
-        <div class="field"><label for="flt-period">Period</label><select id="flt-period"><option value="">Custom dates</option><option value="d0">Today (daily)</option><option value="m6">Last 6 months</option><option value="m12">Last 1 year</option></select></div>
+        <div class="field"><label for="flt-period">Period</label><select id="flt-period"><option value="">Custom dates</option><option value="d0">Today (daily)</option><option value="d7">Last 7 days</option><option value="d31">Last 31 days</option><option value="m6">Last 6 months</option><option value="m12">Last 1 year</option></select></div>
         <div class="field"><label for="flt-from">From date</label><input type="date" id="flt-from"></div>
         <div class="field"><label for="flt-to">To date</label><input type="date" id="flt-to"></div>
         <div class="field"><label for="flt-pay">Payment</label><select id="flt-pay"><option value="">All</option><option>Paid</option><option>To Pay</option></select></div>
@@ -376,6 +377,10 @@ td.nowrap { white-space: nowrap; }
 #gate{position:fixed;inset:0;z-index:999;overflow:auto;display:flex;justify-content:center;padding:20px;color-scheme:light;color:#1d2420;background:linear-gradient(160deg,#0b4a66 0%,#0e5a7a 45%,#2a9bb8 100%);font:15px/1.45 "Inter",system-ui,-apple-system,"Segoe UI",sans-serif}
 #gate .box{background:#fff;border-radius:18px;padding:28px 24px;width:100%;max-width:420px;align-self:flex-start;margin-top:5vh;box-shadow:0 20px 50px rgba(0,0,0,.3)}
 #gate.wide .box{max-width:960px}
+#tab-block{position:fixed;inset:0;z-index:1500;display:flex;justify-content:center;align-items:flex-start;padding:20px;background:linear-gradient(160deg,#0b4a66,#0e5a7a);font:15px/1.45 system-ui,sans-serif;color:#1d2420;color-scheme:light}
+#tab-block .box{background:#fff;border-radius:18px;padding:26px 22px;max-width:420px;width:100%;margin-top:8vh;box-shadow:0 20px 50px rgba(0,0,0,.3)}
+#tab-block h2{margin:0 0 6px;color:#0b3d54;font-size:21px}#tab-block p{color:#5a6a73;margin:0}
+#tab-block button{width:100%;margin-top:16px;padding:13px;border:0;border-radius:10px;background:linear-gradient(135deg,#0e5a7a,#1b7fa3);color:#fff;font:inherit;font-weight:700;cursor:pointer}
 #gate .lg{width:58px;height:58px;border-radius:16px;background:#e6f3f8;display:flex;align-items:center;justify-content:center;font-size:30px;margin-bottom:14px}
 #gate h2{margin:0 0 4px;font-size:22px;color:#0b3d54}
 #gate p{color:#5a6a73;margin:0 0 14px}
@@ -402,6 +407,7 @@ td.nowrap { white-space: nowrap; }
   var FIREBASE_CONFIG = { apiKey: "AIzaSyD4Cau7q_Xmxp02ENskyJjkVyCEzFzVrRE", authDomain: "hgtransportregister.firebaseapp.com", projectId: "hgtransportregister", appId: "1:150046787500:web:f208dd4e5318b550501c09" };
   var $ = function (i) { return document.getElementById(i); }, auth, fs, TS, resolveApp, lastMsg = (function () { try { var m = sessionStorage.getItem('tr_msg') || ''; sessionStorage.removeItem('tr_msg'); return m; } catch (x) { return ''; } })(), busy = false;
   var gate = document.createElement('div'); gate.id = 'gate'; document.body.append(gate);
+  gate.innerHTML = '<div class="box"><div class="lg">&#128666;</div><h2>Loading...</h2><p>Please wait a moment.</p></div>';
   function esc(t) { return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); }
   function fd(t) { return t.toDate().toLocaleDateString('en-GB'); }
   function clean(v) { return v.trim().toLowerCase().replace(/[^a-z0-9._-]/g, ''); }
@@ -452,8 +458,8 @@ td.nowrap { white-space: nowrap; }
     }
     busy = false; $('a-go').disabled = false;
   }
-  async function ready(cid, d) {
-    var pr = {}; try { var ps = await fs.doc('companies/' + cid + '/config/profile').get(); if (ps.exists) pr = ps.data(); } catch (x) {}
+  async function ready(cid, d, prof) {
+    var pr = {}; try { var ps = prof || await fs.doc('companies/' + cid + '/config/profile').get(); if (ps && ps.exists) pr = ps.data(); } catch (x) {}
     window.TR_PROFILE = pr; window.TR_COMPANY = pr.name || d.name; gate.remove();
     window.TR_SAVE_PROFILE = function (q) {
       window.TR_PROFILE = Object.assign({}, window.TR_PROFILE, q); window.TR_COMPANY = window.TR_PROFILE.name || d.name;
@@ -463,18 +469,32 @@ td.nowrap { white-space: nowrap; }
     window.TR_CHANGE_PW = async function (cur, nw) { var cu = auth.currentUser; await cu.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(cu.email, cur)); await cu.updatePassword(nw); };
     var left = Math.ceil((d.expiresAt.toDate() - Date.now()) / 864e5), bar = document.createElement('div');
     bar.id = 'app-foot'; bar.style.cssText = 'font:12px/1.7 system-ui,sans-serif;text-align:center;padding:18px 12px calc(18px + env(safe-area-inset-bottom,0px));color:#5a6560;border-top:1px solid #d8dbd3;margin-top:24px';
-    bar.innerHTML = '<b>Powered by HG</b> &middot; Version 7 &middot; Call / WhatsApp ' + SUPPORT + ' &middot; Valid till ' + fd(d.expiresAt) + (left <= 30 ? ' <b style="color:#b3261e">(' + left + ' days left - renew soon)</b>' : '') + ' &middot; <a href="#" id="g-out">Sign out</a>';
+    bar.innerHTML = '<b>Powered by HG</b> &middot; Version 8 &middot; Call / WhatsApp ' + SUPPORT + ' &middot; Valid till ' + fd(d.expiresAt) + (left <= 30 ? ' <b style="color:#b3261e">(' + left + ' days left - renew soon)</b>' : '') + ' &middot; <a href="#" id="g-out">Sign out</a>';
     document.body.append(bar); $('g-out').onclick = function (e) { e.preventDefault(); signOutClean(); };
     resolveApp({
       db: { doc: function (p) { return fs.doc('companies/' + cid + '/' + p); }, collection: function (p) { return fs.collection('companies/' + cid + '/' + p); } },
       downloads: { save: function (o) { var a = document.createElement('a'); a.href = URL.createObjectURL(o.data); a.download = o.filename; document.body.append(a); a.click(); a.remove(); return Promise.resolve(); } }
     });
   }
+  var DEV = (function () { try { var v = localStorage.getItem('tr_dev'); if (!v) { v = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('tr_dev', v); } return v; } catch (x) { return Math.random().toString(36).slice(2); } })();
   function startSession(u) {
-    var sid = Math.random().toString(36).slice(2) + Date.now().toString(36), ref = fs.doc('sessions/' + u.uid);
-    ref.set({ sid: sid, at: firebase.firestore.FieldValue.serverTimestamp() }).catch(function () {});
+    var ref = fs.doc('sessions/' + u.uid), sid = '', ov = null;
+    function claim() {
+      sid = Math.random().toString(36).slice(2) + Date.now().toString(36);
+      if (ov) { ov.remove(); ov = null; }
+      ref.set({ sid: sid, dev: DEV, at: firebase.firestore.FieldValue.serverTimestamp() }).catch(function () {});
+    }
+    claim();
     ref.onSnapshot(function (sn) {
-      if (sn.exists && !sn.metadata.hasPendingWrites && sn.data().sid !== sid) {
+      if (!sn.exists || sn.metadata.hasPendingWrites) return;
+      var d = sn.data();
+      if (d.sid === sid) return;
+      if (d.dev === DEV) {
+        if (ov) return;
+        ov = document.createElement('div'); ov.id = 'tab-block';
+        ov.innerHTML = '<div class="box"><h2>Open in another tab</h2><p>Transport Register is open in another tab or window on this device. Use that one, or tap the button to use this tab instead.</p><button type="button" id="tb-use">Use this tab</button></div>';
+        document.body.append(ov); ov.querySelector('#tb-use').onclick = claim;
+      } else {
         try { sessionStorage.setItem('tr_msg', 'You were signed out because this login was opened on another device.'); } catch (x) {}
         auth.signOut().then(function () { location.reload(); });
       }
@@ -485,20 +505,29 @@ td.nowrap { white-space: nowrap; }
       .then(function () { return fs.terminate(); }).then(function () { return fs.clearPersistence(); }).catch(function () {})
       .then(function () { return auth.signOut(); }).then(function () { location.reload(); });
   }
+  async function signOutWith(msg) {
+    lastMsg = msg;
+    if (!document.body.contains(gate)) { try { sessionStorage.setItem('tr_msg', msg); } catch (x) {} }
+    await auth.signOut();
+  }
   async function enter(u) {
+    shell('<h2>Opening your account...</h2><p>Please wait a moment.</p>');
     try {
-      if ((await fs.doc('admins/' + u.uid).get()).exists) { vendorView(); return; }
-      var m = await fs.doc('users/' + u.uid).get(); if (!m.exists) throw 0;
-      var md = m.data(), cid = md.companyId, d = (await fs.doc('companies/' + cid).get()).data();
+      var rs = await Promise.all([fs.doc('admins/' + u.uid).get(), fs.doc('users/' + u.uid).get()]);
+      if (rs[0].exists) { vendorView(); return; }
+      if (!rs[1].exists) throw 0;
+      var md = rs[1].data(), cid = md.companyId;
+      var cs = await Promise.all([fs.doc('companies/' + cid).get(), fs.doc('companies/' + cid + '/config/profile').get().catch(function () { return null; })]);
+      var d = cs[0].data();
       if (md.role === 'staff') throw 'Staff logins are no longer used. Please sign in with your company login.';
       if (!d.active) throw 'Your account is disabled. Please contact your software provider.';
       if (d.expiresAt.toDate() < new Date()) throw 'Your yearly subscription expired on ' + fd(d.expiresAt) + '. Please renew.';
-      window.TR_USER = { uid: u.uid, id: md.loginId || '', name: md.name || md.loginId || ((md.role || 'owner') === 'owner' ? 'Owner' : 'Staff'), role: md.role || 'owner' };
-      startSession(u, cid);
-      await ready(cid, d);
+      window.TR_USER = { uid: u.uid, id: md.loginId || '', name: md.name || md.loginId || 'Owner', role: md.role || 'owner' };
+      startSession(u);
+      await ready(cid, d, cs[1]);
     } catch (e) {
-      if (e && e.code === 'unavailable') { shell('<h2>No internet</h2><p>Reconnect to the internet, then tap Try again.</p><button id="g-rt">Try again</button>' + help()); $('g-rt').onclick = function () { enter(u); }; return; }
-      lastMsg = typeof e === 'string' ? e : 'This account has no access. Contact your software provider.'; await auth.signOut();
+      if (e && e.code && e.code !== 'permission-denied') { shell('<h2>Could not connect</h2><p>Check your internet, then tap Try again.</p><button id="g-rt">Try again</button>' + help()); $('g-rt').onclick = function () { enter(u); }; return; }
+      await signOutWith(typeof e === 'string' ? e : 'This account has no access. Contact your software provider.');
     }
   }
   function genKey() { var c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = '', a = crypto.getRandomValues(new Uint8Array(8)); a.forEach(function (n, i) { r += (i === 4 ? '-' : '') + c[n % c.length]; }); return 'TR-' + r; }
@@ -547,7 +576,8 @@ td.nowrap { white-space: nowrap; }
       if (typeof firebase === 'undefined') { shell('<h2>Cannot load the app</h2><p>Please check your internet connection, then try again.</p><button id="g-rl">Try again</button>' + help()); $('g-rl').onclick = function () { location.reload(); }; return; }
       resolveApp = res; firebase.initializeApp(FIREBASE_CONFIG); auth = firebase.auth(); fs = firebase.firestore(); TS = firebase.firestore.Timestamp;
       try { fs.enablePersistence({ synchronizeTabs: true }).catch(function () {}); } catch (x) {}
-      auth.onAuthStateChanged(function (u) { if (busy) return; if (u) enter(u); else if (document.body.contains(gate)) loginView(); });
+      window.TR_SIGNED_IN = function () { return !!auth.currentUser; };
+      auth.onAuthStateChanged(function (u) { if (busy) return; if (u) enter(u); else if (document.body.contains(gate)) loginView(); else location.reload(); });
     });
   };
 })();
@@ -580,8 +610,6 @@ td.nowrap { white-space: nowrap; }
   setInterval(check, 4000); check();
 })();
 </script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
 <script>
 (function () {
   'use strict';
@@ -614,7 +642,7 @@ td.nowrap { white-space: nowrap; }
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
-  function defaultFrom() { var d = new Date(); d.setDate(d.getDate() - 31); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function defaultFrom() { var d = new Date(); d.setDate(d.getDate() - 7); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
   function renderLoadNote() {
     var n = $('load-note'); if (!n) return;
     if (state.loading) { n.hidden = false; n.textContent = 'Loading entries...'; return; }
@@ -741,7 +769,8 @@ td.nowrap { white-space: nowrap; }
     }, 10000);
     function live(snap) { if (!snap.metadata.fromCache) { clearTimeout(timer); setStatus(''); } }
     function fail(e) {
-      clearTimeout(timer);
+      clearTimeout(timer); state.loading = false; renderLoadNote();
+      if (e && e.code === 'permission-denied' && window.TR_SIGNED_IN && !window.TR_SIGNED_IN()) { location.reload(); return; }
       setStatus(e && e.code === 'permission-denied' ? LICENCE_MSG : e && e.code === 'revoked' ? 'Your access to these records has changed. Reopen the page.' : 'Saved records stopped updating. Reload the page to reconnect.');
     }
     ns.db.doc('config/lists').onSnapshot({ includeMetadataChanges: true }, function (snap) {
@@ -1205,7 +1234,21 @@ td.nowrap { white-space: nowrap; }
     if (f.q) bits.push('Search: ' + f.q);
     return bits.length ? bits.join('   |   ') : 'All entries';
   }
+  var pdfReady = false, pdfLoading = null;
+  function loadPdf() {
+    if (pdfReady) return Promise.resolve();
+    if (pdfLoading) return pdfLoading;
+    function add(src) { return new Promise(function (ok, no) { var sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = function () { no(new Error('load')); }; document.head.appendChild(sc); }); }
+    pdfLoading = add('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js')
+      .then(function () { return add('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js'); })
+      .then(function () { pdfReady = true; }, function (e) { pdfLoading = null; throw e; });
+    return pdfLoading;
+  }
   function exportPdf() {
+    toast('Preparing PDF...');
+    loadPdf().then(doExportPdf, function () { toast('The PDF tool did not load. Check your connection and try again.'); });
+  }
+  function doExportPdf() {
     var rows = filteredEntries(sortedEntries(state.entries));
     if (!rows.length || !okSize(rows.length)) return;
     if (!ns.downloads) { toast('Saving files is not available here.'); return; }
@@ -1421,6 +1464,7 @@ td.nowrap { white-space: nowrap; }
     $('share-btn').addEventListener('click', shareList);
     $('flt-period').addEventListener('change', function () {
       var v = this.value; if (!v) return; var d = new Date();
+      if (v === 'd7') d.setDate(d.getDate() - 6); if (v === 'd31') d.setDate(d.getDate() - 30);
       if (v === 'm6') d.setMonth(d.getMonth() - 6); if (v === 'm12') d.setFullYear(d.getFullYear() - 1);
       $('flt-from').value = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); $('flt-to').value = todayStr(); ensureFrom($('flt-from').value); renderRecords();
     });
